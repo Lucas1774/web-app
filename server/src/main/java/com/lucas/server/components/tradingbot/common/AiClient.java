@@ -4,7 +4,6 @@ import com.lucas.server.common.HttpRequestClient;
 import com.lucas.server.common.exception.ClientException;
 import com.lucas.server.components.tradingbot.config.AiProperties;
 import com.lucas.utils.orderedindexedset.OrderedIndexedSet;
-import com.lucas.utils.ratelimiter.DefaultSlidingWindowRateLimiter;
 import com.lucas.utils.ratelimiter.SlidingWindowRateLimiter;
 import jakarta.annotation.Nullable;
 import lombok.Getter;
@@ -31,12 +30,12 @@ public class AiClient {
     @Getter
     private final AiProperties.DeploymentProperties config;
     @Getter
-    private final SlidingWindowRateLimiter moreRestrictiveRateLimiter;
+    private final SlidingWindowRateLimiter quotaRateLimiter;
     @Getter
-    private final SlidingWindowRateLimiter lessRestrictiveRateLimiter;
+    private final SlidingWindowRateLimiter throughputRateLimiter;
     @Getter
     @Nullable
-    private final DefaultSlidingWindowRateLimiter apiKeyRateLimiter;
+    private final SlidingWindowRateLimiter apiKeyRateLimiter;
     private final ObjectMapper objectMapper;
     private final HttpRequestClient httpClient;
     private final UnaryOperator<String> responseSanitizer;

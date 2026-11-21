@@ -24,7 +24,6 @@ import java.util.Set;
 
 import static com.lucas.server.common.Constants.AMERICA_NY;
 import static com.lucas.server.common.Constants.BUY;
-import static com.lucas.server.common.Constants.GEMINI_3_5_FLASH_CLIENTS;
 import static com.lucas.server.common.Constants.GEMINI_3_6_FLASH_CLIENTS;
 import static com.lucas.server.common.Constants.GEMINI_3_8_FLASH_CLIENTS;
 import static com.lucas.server.common.Constants.GEMINI_4_HYDROGEN_CLIENTS;
@@ -123,14 +122,13 @@ public class DailyScheduler {
         Set<AiClient> geminiHydrogenClients = filterClients(clients, GEMINI_4_HYDROGEN_CLIENTS);
         Set<AiClient> gemini8Clients = filterClients(clients, GEMINI_3_8_FLASH_CLIENTS);
         Set<AiClient> gemini6Clients = filterClients(clients, GEMINI_3_6_FLASH_CLIENTS);
-        Set<AiClient> gemini5Clients = filterClients(clients, GEMINI_3_5_FLASH_CLIENTS);
         Set<AiClient> geminiLiteClients = filterClients(clients, GEMINI_LITE_CLIENTS);
         Set<AiClient> openrouterClients = filterClients(clients, OPENROUTER_CLIENTS);
 
         Set<RecommendationDomain> updatedRecommendations = dataManager.getRandomRecommendations(symbolNames,
                 gemini8Clients,
                 DataManager.CheekyClients.empty(),
-                List.of(gemini6Clients, gemini5Clients, geminiLiteClients),
+                List.of(gemini6Clients, geminiLiteClients),
                 PortfolioType.REAL,
                 symbolNames.size(),
                 true,
@@ -146,10 +144,7 @@ public class DailyScheduler {
         LocalDate now = LocalDate.now(UTC_ZONE);
         Set<Long> topRecommendedSymbols =
                 dataManager.getTopRecommendedSymbols(BUY, RECOMMENDATION_MEDIUM_GRAIN_THRESHOLD, now);
-        getRecommendations(topRecommendedSymbols,
-                gemini8Clients,
-                List.of(gemini6Clients, gemini5Clients, geminiLiteClients),
-                false);
+        getRecommendations(topRecommendedSymbols, gemini8Clients, List.of(gemini6Clients, geminiLiteClients), false);
         OrderedIndexedSet<Long> topRecommendedSymbolsAfterMediumGrain =
                 dataManager.getTopRecommendedSymbols(BUY, RECOMMENDATION_FINE_GRAIN_THRESHOLD, now)
                         .stream()
@@ -157,7 +152,7 @@ public class DailyScheduler {
                         .collect(OrderedIndexedSet.toUnmodifiableOrderedIndexedSet());
         getRecommendations(topRecommendedSymbolsAfterMediumGrain,
                 geminiHydrogenClients,
-                List.of(gemini8Clients, gemini6Clients, gemini5Clients, openrouterClients),
+                List.of(gemini8Clients, gemini6Clients, openrouterClients),
                 true);
         publisher.publish("jobs", "job done");
 

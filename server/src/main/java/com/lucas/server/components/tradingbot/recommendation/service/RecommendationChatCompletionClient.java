@@ -27,10 +27,12 @@ import java.nio.charset.StandardCharsets;
 import java.text.MessageFormat;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashSet;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.Callable;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -42,6 +44,7 @@ import static com.lucas.server.common.Constants.RETRIEVING_DATA_INFO;
 import static com.lucas.server.common.Constants.SENTIMENT;
 import static com.lucas.server.common.Constants.sanitizeHtml;
 
+@SuppressWarnings("LoggingSimilarMessage")
 @Component
 @Slf4j
 public class RecommendationChatCompletionClient {
@@ -49,6 +52,7 @@ public class RecommendationChatCompletionClient {
     private static final int CLIENT_ROTATION_DEBOUNCE_MS = 200;
     private static final String PROMPTING_MODEL_INFO = "Prompting model {}";
     private static final String COMPLETION_ERROR = "Failed to generate {0}. Completion: {1}";
+    private static final String CLIENT_FAILED_ROTATING_WARN = "Client {} failed: {}. Rotating to next client in tier";
     private static final String ENTRY_PRICE_WITH_PREMARKET =
             "assess whether the sentiment is already priced in and adjust the entry accordingly.";
     private static final String ENTRY_PRICE_WITHOUT_PREMARKET = "derive a fair entry from the provided data.";
@@ -112,7 +116,6 @@ public class RecommendationChatCompletionClient {
      * @throws ClientException  if the AI client request fails
      * @throws MappingException if mapping the response fails
      */
-    @SuppressWarnings("LoggingSimilarMessage")
     public Set<RecommendationDomain> getRecommendations(Set<DataManager.SymbolPayload> payload,
                                                         OrderedIndexedSet<AiClient> clients,
                                                         boolean useOldNews) throws ClientException, MappingException {
@@ -141,9 +144,12 @@ public class RecommendationChatCompletionClient {
 
         log.info(RETRIEVING_DATA_INFO, RECOMMENDATION, symbols);
         AtomicReference<String> completion = new AtomicReference<>();
-
+        Set<AiClient> failedClientsInTier = new HashSet<>();
         while (true) {
             for (AiClient client : clients) {
+                if (failedClientsInTier.contains(client)) {
+                    continue;
+                }
                 try {
                     ObjectNode reportMessage;
                     if (Boolean.FALSE.equals(client.getConfig().fixMe())) {
@@ -157,33 +163,48 @@ public class RecommendationChatCompletionClient {
                     }
                     OrderedIndexedSet<JsonNode> prompt =
                             OrderedIndexedSet.of(usedSystemMessage, contextMessage, fewShotMessage, reportMessage);
-                    Optional<Set<RecommendationDomain>> res = client.getMoreRestrictiveRateLimiter()
-                            .tryCall(() -> client.getLessRestrictiveRateLimiter().call(() -> {
-                                if (null != client.getApiKeyRateLimiter()) {
-                                    client.getApiKeyRateLimiter().acquirePermission();
+                    Optional<Optional<Optional<Set<RecommendationDomain>>>> attempt =
+                            client.getQuotaRateLimiter().tryCall(() -> client.getThroughputRateLimiter().tryCall(() -> {
+                                Callable<String> request = () -> {
+                                    log.info(PROMPTING_MODEL_INFO, client.getConfig().name());
+                                    return client.complete(prompt);
+                                };
+                                Optional<String> apiResponse = null == client.getApiKeyRateLimiter()
+                                        ? Optional.of(request.call())
+                                        : client.getApiKeyRateLimiter().tryCall(request);
+                                if (apiResponse.isEmpty()) {
+                                    client.getThroughputRateLimiter().refundPermission();
+                                    return Optional.empty();
                                 }
-                                log.info(PROMPTING_MODEL_INFO, client.getConfig().name());
-                                completion.set(client.complete(prompt));
-                                return mapper.mapAll(payload,
+                                completion.set(apiResponse.get());
+                                return Optional.of(mapper.mapAll(payload,
                                         objectMapper.readTree(completion.get()),
                                         prompt.stream()
                                                 .map(p -> sanitizeHtml(p.get(CONTENT).asString()))
                                                 .collect(Collectors.joining("\n\n\n")),
-                                        client.getConfig().name());
+                                        client.getConfig().name()));
                             }));
+                    Optional<Optional<Set<RecommendationDomain>>> throughputAttempt = attempt.flatMap(inner -> inner);
+                    Optional<Set<RecommendationDomain>> res = throughputAttempt.flatMap(inner -> inner);
+                    if (attempt.isPresent() && res.isEmpty()) {
+                        client.getQuotaRateLimiter().refundPermission();
+                    }
                     if (res.isPresent()) {
                         return res.get();
                     }
-
-                    Interrupts.runOrSwallow(() -> Thread.sleep(CLIENT_ROTATION_DEBOUNCE_MS),
-                            e -> log.error(e.getMessage(), e));
                 } catch (ClientException e) {
-                    throw e;
+                    log.warn(CLIENT_FAILED_ROTATING_WARN, client.getConfig().name(), e.getMessage());
+                    failedClientsInTier.add(client);
+                    if (failedClientsInTier.size() >= clients.size()) {
+                        throw e;
+                    }
                 } catch (Exception e) {
                     throw new ClientException(MessageFormat.format(COMPLETION_ERROR, RECOMMENDATION, completion.get()),
                             e);
                 }
             }
+
+            Interrupts.runOrSwallow(() -> Thread.sleep(CLIENT_ROTATION_DEBOUNCE_MS), e -> log.error(e.getMessage(), e));
         }
     }
 
@@ -207,31 +228,50 @@ public class RecommendationChatCompletionClient {
                                                                        + " | " + candidates.get(i).getSummary())
                                                         .collect(Collectors.joining("\n")))));
         AtomicReference<String> completion = new AtomicReference<>();
+        Set<AiClient> failedClientsInTier = new HashSet<>();
         while (true) {
             for (AiClient client : clients) {
+                if (failedClientsInTier.contains(client)) {
+                    continue;
+                }
                 try {
-                    Optional<Boolean> res = client.getMoreRestrictiveRateLimiter()
-                            .tryCall(() -> client.getLessRestrictiveRateLimiter().call(() -> {
-                                if (null != client.getApiKeyRateLimiter()) {
-                                    client.getApiKeyRateLimiter().acquirePermission();
+                    Optional<Optional<Optional<Boolean>>> attempt =
+                            client.getQuotaRateLimiter().tryCall(() -> client.getThroughputRateLimiter().tryCall(() -> {
+                                Callable<String> request = () -> {
+                                    log.info(PROMPTING_MODEL_INFO, client.getConfig().name());
+                                    return client.complete(prompt);
+                                };
+                                Optional<String> apiResponse = null == client.getApiKeyRateLimiter()
+                                        ? Optional.of(request.call())
+                                        : client.getApiKeyRateLimiter().tryCall(request);
+                                if (apiResponse.isEmpty()) {
+                                    client.getThroughputRateLimiter().refundPermission();
+                                    return Optional.empty();
                                 }
-                                log.info(PROMPTING_MODEL_INFO, client.getConfig().name());
-                                completion.set(client.complete(prompt));
+                                completion.set(apiResponse.get());
                                 sentimentMapper.mapAll(candidates, objectMapper.readTree(completion.get()));
-                                return Boolean.TRUE;
+                                return Optional.of(Boolean.TRUE);
                             }));
+                    Optional<Optional<Boolean>> throughputAttempt = attempt.flatMap(inner -> inner);
+                    Optional<Boolean> res = throughputAttempt.flatMap(inner -> inner);
+                    if (attempt.isPresent() && res.isEmpty()) {
+                        client.getQuotaRateLimiter().refundPermission();
+                    }
                     if (res.isPresent()) {
                         return;
                     }
-
-                    Interrupts.runOrSwallow(() -> Thread.sleep(CLIENT_ROTATION_DEBOUNCE_MS),
-                            e -> log.error(e.getMessage(), e));
                 } catch (ClientException e) {
-                    throw e;
+                    log.warn(CLIENT_FAILED_ROTATING_WARN, client.getConfig().name(), e.getMessage());
+                    failedClientsInTier.add(client);
+                    if (failedClientsInTier.size() >= clients.size()) {
+                        throw e;
+                    }
                 } catch (Exception e) {
                     throw new ClientException(MessageFormat.format(COMPLETION_ERROR, SENTIMENT, completion.get()), e);
                 }
             }
+
+            Interrupts.runOrSwallow(() -> Thread.sleep(CLIENT_ROTATION_DEBOUNCE_MS), e -> log.error(e.getMessage(), e));
         }
     }
 }
