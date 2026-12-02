@@ -49,7 +49,7 @@ ai:
   # chunk-size: 5
   # max-tokens: 8000
   # temperature: 0 for openrouter, null otherwise
-  # thinking-level: high for google, null otherwise
+  # thinking-level: high for Google, null otherwise
   # requests-per-minute: 20 for openrouter (not configurable here), null otherwise
   # concurrent-requests: requests-per-minute for Google and openrouter (not configurable here), null otherwise
   deployments:

@@ -7,6 +7,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClient;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
 import org.w3c.dom.Document;
 import tools.jackson.databind.JsonNode;
 
@@ -99,6 +100,9 @@ public class HttpRequestClient {
                     .bodyToMono(JsonNode.class)
                     .timeout(RESPONSE_TIMEOUT)
                     .block();
+        } catch (WebClientResponseException e) {
+            String details = e.getResponseBodyAsString();
+            throw new ClientException(details.isBlank() ? e.getMessage() : e.getMessage() + ": " + details, e);
         } catch (Exception e) {
             throw new ClientException(e);
         }
