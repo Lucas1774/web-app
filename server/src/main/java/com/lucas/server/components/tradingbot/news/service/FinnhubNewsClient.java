@@ -9,7 +9,7 @@ import com.lucas.server.components.tradingbot.news.mapper.FinnhubNewsResponseMap
 import com.lucas.utils.exception.MappingException;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.retry.annotation.Retryable;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 
@@ -17,7 +17,7 @@ import java.time.LocalDate;
 import java.util.Set;
 
 import static com.lucas.server.common.Constants.NEWS;
-import static com.lucas.server.common.Constants.REQUEST_MAX_ATTEMPTS;
+import static com.lucas.server.common.Constants.REQUEST_MAX_RETRIES;
 import static com.lucas.server.common.Constants.RETRIEVING_DATA_INFO;
 import static com.lucas.server.common.Constants.SYMBOL;
 
@@ -41,7 +41,7 @@ public class FinnhubNewsClient {
         this.endpoint = endpoint;
     }
 
-    @Retryable(retryFor = {ClientException.class, MappingException.class}, maxAttempts = REQUEST_MAX_ATTEMPTS)
+    @Retryable(includes = {ClientException.class, MappingException.class}, maxRetries = REQUEST_MAX_RETRIES)
     public Set<NewsDomain> retrieveNewsByDateRange(SymbolDomain symbol, LocalDate from, LocalDate to)
             throws ClientException, MappingException {
         String apiKey = finnhubRateLimiter.acquirePermission();

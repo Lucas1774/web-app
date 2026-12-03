@@ -22,7 +22,7 @@ public final class Constants {
     public static final int MARKET_DATA_RELEVANT_DAYS_COUNT = 34;
     public static final int HISTORY_DAYS_COUNT = 10;
     public static final int NEWS_COUNT = 12;
-    public static final int REQUEST_MAX_ATTEMPTS = 2;
+    public static final int REQUEST_MAX_RETRIES = 1;
     public static final String SPECIALIST = "-specialist";
     public static final String DEFAULT_USERNAME = "default";
     public static final String INVALID_EXPRESSION = "Invalid expression";

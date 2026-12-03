@@ -5,12 +5,12 @@ import com.lucas.server.config.MqttProperties;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
-import org.springframework.retry.annotation.EnableRetry;
+import org.springframework.resilience.annotation.EnableResilientMethods;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
 @EnableScheduling
-@EnableRetry
+@EnableResilientMethods
 @EnableConfigurationProperties({AiProperties.class, MqttProperties.class})
 public class ServerApplication {
 

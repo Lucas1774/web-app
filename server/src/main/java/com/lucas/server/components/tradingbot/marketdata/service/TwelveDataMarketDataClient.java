@@ -10,7 +10,7 @@ import com.lucas.utils.orderedindexedset.OrderedIndexedSet;
 import com.lucas.utils.ratelimiter.DefaultSlidingWindowRateLimiter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.retry.annotation.Retryable;
+import org.springframework.resilience.annotation.Retryable;
 import org.springframework.stereotype.Component;
 import org.springframework.web.util.UriComponentsBuilder;
 import tools.jackson.databind.JsonNode;
@@ -22,7 +22,7 @@ import java.util.function.UnaryOperator;
 import static com.lucas.server.common.Constants.MARKET_DATA;
 import static com.lucas.server.common.Constants.MarketDataType;
 import static com.lucas.server.common.Constants.QUOTE;
-import static com.lucas.server.common.Constants.REQUEST_MAX_ATTEMPTS;
+import static com.lucas.server.common.Constants.REQUEST_MAX_RETRIES;
 import static com.lucas.server.common.Constants.RETRIEVING_DATA_INFO;
 import static com.lucas.server.common.Constants.SYMBOL;
 import static com.lucas.server.common.Constants.TWELVEDATA_RATE_LIMITER;
@@ -60,7 +60,7 @@ public class TwelveDataMarketDataClient {
                 (s, j) -> mapper.mapAll(j, s)));
     }
 
-    @Retryable(retryFor = {ClientException.class, MappingException.class}, maxAttempts = REQUEST_MAX_ATTEMPTS)
+    @Retryable(includes = {ClientException.class, MappingException.class}, maxRetries = REQUEST_MAX_RETRIES)
     public OrderedIndexedSet<MarketDataDomain> retrieveMarketData(SymbolDomain symbol, MarketDataType type)
             throws ClientException, MappingException {
         rateLimiter.acquirePermission();

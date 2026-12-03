@@ -6,15 +6,14 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.stereotype.Component;
-import org.springframework.web.reactive.function.client.WebClient;
-import org.springframework.web.reactive.function.client.WebClientResponseException;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
 import org.w3c.dom.Document;
 import tools.jackson.databind.JsonNode;
 
 import javax.xml.parsers.DocumentBuilderFactory;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
-import java.time.Duration;
 import java.util.List;
 import java.util.Objects;
 
@@ -22,9 +21,7 @@ import java.util.Objects;
 @RequiredArgsConstructor
 public class HttpRequestClient {
 
-    private static final Duration RESPONSE_TIMEOUT = Duration.ofMinutes(2);
-
-    private final WebClient webClient;
+    private final RestClient restClient;
     private final DocumentBuilderFactory documentBuilderFactory;
 
     public JsonNode get(String url, boolean mockUserAgent) throws ClientException {
@@ -34,13 +31,7 @@ public class HttpRequestClient {
             mockUserAgent(headers);
         }
         try {
-            return webClient.get()
-                    .uri(url)
-                    .headers(h -> h.addAll(headers))
-                    .retrieve()
-                    .bodyToMono(JsonNode.class)
-                    .timeout(RESPONSE_TIMEOUT)
-                    .block();
+            return restClient.get().uri(url).headers(h -> h.addAll(headers)).retrieve().body(JsonNode.class);
         } catch (Exception e) {
             throw new ClientException(e);
         }
@@ -52,13 +43,11 @@ public class HttpRequestClient {
         mockUserAgent(headers);
         try {
             return documentBuilderFactory.newDocumentBuilder()
-                    .parse(new ByteArrayInputStream(Objects.requireNonNull(webClient.get()
+                    .parse(new ByteArrayInputStream(Objects.requireNonNull(restClient.get()
                             .uri(url)
                             .headers(h -> h.addAll(headers))
                             .retrieve()
-                            .bodyToMono(String.class)
-                            .timeout(RESPONSE_TIMEOUT)
-                            .block()).getBytes(StandardCharsets.UTF_8)));
+                            .body(String.class)).getBytes(StandardCharsets.UTF_8)));
         } catch (Exception e) {
             throw new ClientException(e);
         }
@@ -66,15 +55,13 @@ public class HttpRequestClient {
 
     public JsonNode post(String url, String body) throws ClientException {
         try {
-            return webClient.post()
+            return restClient.post()
                     .uri(url)
                     .accept(MediaType.APPLICATION_JSON)
                     .contentType(MediaType.TEXT_PLAIN)
-                    .bodyValue(body)
+                    .body(body)
                     .retrieve()
-                    .bodyToMono(JsonNode.class)
-                    .timeout(RESPONSE_TIMEOUT)
-                    .block();
+                    .body(JsonNode.class);
         } catch (Exception e) {
             throw new ClientException(e);
         }
@@ -92,15 +79,13 @@ public class HttpRequestClient {
             mockUserAgent(headers);
         }
         try {
-            return webClient.post()
+            return restClient.post()
                     .uri(url)
                     .headers(h -> h.addAll(headers))
-                    .bodyValue(body)
+                    .body(body)
                     .retrieve()
-                    .bodyToMono(JsonNode.class)
-                    .timeout(RESPONSE_TIMEOUT)
-                    .block();
-        } catch (WebClientResponseException e) {
+                    .body(JsonNode.class);
+        } catch (RestClientResponseException e) {
             String details = e.getResponseBodyAsString();
             throw new ClientException(details.isBlank() ? e.getMessage() : e.getMessage() + ": " + details, e);
         } catch (Exception e) {
